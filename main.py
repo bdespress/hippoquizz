@@ -4,14 +4,14 @@ from fastapi.staticfiles import StaticFiles
 import random
 
 class Player:
-    def __init__(self, name: str, token: str, websocket: WebSocket):
+    def __init__(self, name: str, token: str, isadmin: bool):
         self.name = name
         self.token = token
-        self.websocket = websocket
+        self.isadmin = isadmin
 
 class Room:
     def __init__(self):
-        self.code : int = random.randint(1000, 9999)
+        self.number : int = random.randint(1000, 9999)
         self.players : dict[str, Player] = {}
 
 class ConnectionManager:
@@ -26,7 +26,7 @@ class ConnectionManager:
         self.active_connections[websocket] = player
 
     def disconnect(self, websocket: WebSocket):
-        self.active_connections.pop(websocket, None)
+        return self.active_connections.pop(websocket, None)
 
     async def send_personnal(self, websocket: WebSocket, message: dict):
         await websocket.send_json(message)
@@ -37,7 +37,7 @@ class ConnectionManager:
 
 
 manager = ConnectionManager()
-room = Room()
+
 
 app = FastAPI()
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -55,33 +55,50 @@ async def websocket_endpoint(websocket: WebSocket):
             type = str(json_received["type"])
             print("reçu :", json_received)
 
-            if type == "join":
+            if type == "create":
+                print("je passe dans create")
+                room = Room()
+                manager.rooms.append(room)
+            
                 token = str(json_received["token"])
                 name = str(json_received["name"])
+                player = Player(name, token, True)
+                room.players[token] = player
+                manager.associate(websocket, player)
 
-                if token in room.players:
-                    print("joueur déjà connecté")
-                    player = room.players[token]
-                    manager.associate(websocket, player)
-                    json_to_send = {"type": "name", "data": player.name}
-                    await manager.send_personnal(websocket, json_to_send)
-                    json_to_send = {"type": "message", "data": f"{player.name} s'est reconnecté"}
-                    await manager.broadcast(json_to_send)
+                json_to_send = {"type": "room", "data": {"room_number" : room.number, "player_name" : player.name}}
+                await manager.send_personnal(websocket, json_to_send)
+                print('jai envoyé')
+                print(json_to_send)
 
-                else :
-                    print("nouveau joueur")
-                    player = Player(name, token, websocket)
-                    manager.associate(websocket, player)
-                    room.players[token] = player
-                    json_to_send = {"type": "name", "data": name}
-                    await manager.send_personnal(websocket, json_to_send)
-                    json_to_send = {"type": "message", "data": f"{player.name} a rejoint le chat"}
-                    await manager.broadcast(json_to_send)
+            if type == "join":
+                print("je passe dans join")
+                room_number = json_received[""]
 
-            if type == "message":
-                data = str(json_received["data"])
-                json_to_send = {"type": "message", "data": f"{player.name} : {data}"}
-                await manager.broadcast(json_to_send)
+
+                # if token in room.players:
+                #     print("joueur déjà connecté")
+                #     player = room.players[token]
+                #     manager.associate(websocket, player)
+                #     json_to_send = {"type": "name", "data": player.name}
+                #     await manager.send_personnal(websocket, json_to_send)
+                #     json_to_send = {"type": "message", "data": f"{player.name} s'est reconnecté"}
+                #     await manager.broadcast(json_to_send)
+
+                # else :
+                #     print("nouveau joueur")
+                #     player = Player(name, token)
+                #     manager.associate(websocket, player)
+                #     room.players[token] = player
+                #     json_to_send = {"type": "name", "data": name}
+                #     await manager.send_personnal(websocket, json_to_send)
+                #     json_to_send = {"type": "message", "data": f"{player.name} a rejoint le chat"}
+                #     await manager.broadcast(json_to_send)
+
+            # if type == "message":
+            #     data = str(json_received["data"])
+            #     json_to_send = {"type": "message", "data": f"{player.name} : {data}"}
+            #     await manager.broadcast(json_to_send)
                 
     except WebSocketDisconnect:
         player = manager.disconnect(websocket)

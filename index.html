@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="fr">
+    <head>
+        <meta charset="utf-8">
+        <title>HippoQuizz</title>
+        <style>
+            .view {display: none;}
+            .view.active {display: block;}
+        </style>
+    </head>
+    <body>
+        <!-- Create_room -->
+        <section id="create_room" class="view">
+            <button onclick="showView('room?')">Rejoindre</button>
+            <button onclick="showView('name?')">Créer</button>
+        </section>
+
+        <!-- Name ? -->
+        <section id="name?" class="view">
+        <form onsubmit="create(event)">
+            <label>ton nom ? </label> : <input type="text" id="input_name1" autocomplete="off">
+            <button>Envoyer</button>
+        </form>
+        </section>
+
+        <!-- Room ? -->
+        <section id="room?" class="view">
+        <form onsubmit="join(event)">
+            <label>Numéro de room ? </label> : <input type="text" id="input_room" autocomplete="off">
+            <label>ton nom ? </label> : <input type="text" id="input_name2" autocomplete="off">
+            <button>Envoyer</button>
+        </form>
+        </section>
+
+        <!-- Lobby -->
+        <section id="lobby" class="view">
+        <h1>Room n° <span id="room_number"></span></h1>
+        <p id="paragraphe">  <span id="player_name"></span> a rejoint la room  </p>
+        <button>Lancer la partie</button>        
+        </section>
+
+        <!-- Chat -->
+        <section id="chat" class="view">
+        <h1>Chat</h1>
+        <h2>Ton nom : <span id="player_name"></span></h2>
+        <form onsubmit="sendData(event, 'message', 'input_message')">
+            <label>à envoyer </label> : <input type="text" id="input_message" autocomplete="off">
+            <button>Envoyer</button>
+        </form>
+        <p id="paragraphe"></p>
+        </section>
+
+        <script>
+            const ws = new WebSocket(`ws://${location.hostname}:8000/ws`);
+            ws.onopen = function() {
+                showView("create_room");
+            }
+
+            ws.onmessage = function(event) {
+                const json_received = JSON.parse(event.data);
+                const type = json_received.type;
+                const data = json_received.data;
+                if (type === "room") {
+                    document.getElementById("room_number").textContent = data.room_number;
+                    document.getElementById("player_name").textContent = data.player_name;
+                    showView("lobby");
+                }
+                if (type === "name") {
+                    document.getElementById("player_name").textContent = data;
+                    showView("chat");
+                }
+                if (type === "message") {
+                    const paragraphe = document.getElementById("paragraphe");
+                    paragraphe.append(data, document.createElement("br"));
+                }
+                
+            }
+            
+            function showView(page) {
+                document.querySelectorAll(".view").forEach(element => {element.classList.remove("active")});
+                document.getElementById(page).classList.add("active");
+            }
+
+            function sendData(event, type, ID) {
+                event.preventDefault();
+                var input = document.getElementById(ID);
+                ws.send(JSON.stringify({"type": type, "data" : input.value}));
+                input.value = '';
+                
+            }
+
+            function create(event) {
+                event.preventDefault();
+                var name = document.getElementById("input_name1")
+                var token = localStorage.getItem("token");
+                if (!token) {
+                    token = crypto.randomUUID();
+                    localStorage.setItem("token", token);
+                }
+                ws.send(JSON.stringify({"type": "create", "name" : name.value, "token" : token}));
+                name.value = '';
+            }
+
+            function join(event) {
+                event.preventDefault();
+                var name = document.getElementById("input_name2")
+                var token = localStorage.getItem("token");
+                var room_number = document.getElementById("room_number")
+                if (!token) {
+                    token = crypto.randomUUID();
+                    localStorage.setItem("token", token);
+                }
+                ws.send(JSON.stringify({"type": "join", "name" : name.value, "token" : token, "room_number" : room_number}));
+                name.value = '';
+            }
+        </script>
+    </body>
+</html>
